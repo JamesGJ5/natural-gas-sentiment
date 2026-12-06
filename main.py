@@ -5,12 +5,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from classifier import OpenAIClassifier
-from service import get_articles, process_article
+from service import get_articles, process_batch
 
+
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
-logger = logging.getLogger(__name__)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -45,14 +46,7 @@ def submit_articles(urls: str = Form(...)):
         return RedirectResponse(url="/?empty=true", status_code=303)
 
     classifier = OpenAIClassifier()
-    failed = 0
-
-    for url in url_list:
-        try:
-            process_article(url, classifier)
-        except Exception:
-            logger.exception(f"Article processing failed for URL: {url!r}")
-            failed += 1
+    failed = process_batch(url_list, classifier)
 
     if failed:
         return RedirectResponse(
