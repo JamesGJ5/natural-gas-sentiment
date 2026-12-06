@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Natural Gas Sentiment</title>
+    <script src="/static/index.js" defer></script>
 </head>
 <body>
     <h1>Natural Gas Sentiment Analysis</h1>
@@ -15,12 +16,26 @@
         <textarea id="urls" name="urls"
                   rows="6" cols="80" required></textarea>
         <br>
-        <button type="submit">Process articles</button>
+        <button id="submit-button" type="submit"
+                {% if batch.status == "running" %}disabled{% endif %}>
+            Process articles
+        </button>
     </form>
 
     {% for error in errors %}
         <p style="color: red;">{{ error }}</p>
     {% endfor %}
+
+    <h2>Batch progress</h2>
+
+    <p id="batch-status"></p>
+
+    <progress id="batch-progress"
+        value="0" max="1" hidden></progress>
+
+    <p id="poll-error" style="color: red;" hidden>
+        Could not retrieve updates. Retrying...
+    </p>
 
     <h2>Results</h2>
 
@@ -34,7 +49,7 @@
                 <th>Sentiment</th>
             </tr>
         </thead>
-        <tbody>
+        <tbody id="articles-body">
             {% for article in articles %}
             <tr>
                 <td>
@@ -50,5 +65,9 @@
             {% endfor %}
         </tbody>
     </table>
+
+    <script id="initial-batch" type="application/json">
+        {{ batch | tojson }}
+    </script>
 </body>
 </html>

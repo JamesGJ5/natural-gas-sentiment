@@ -1,5 +1,7 @@
 import logging
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import Lock
 from time import perf_counter
 
 from sqlalchemy import select
@@ -13,6 +15,46 @@ from scraper import extract_article
 logger = logging.getLogger(__name__)
 
 MAX_WORKERS = 10
+
+_batch_lock = Lock()
+
+_batch_state = {
+    "status": "idle",
+    "total": 0,
+    "completed": 0,
+    "failed": 0,
+}
+
+# TODO: dataclass over dict
+def get_batch_status() -> dict:
+    with _batch_lock:
+        return _batch_state.copy()
+
+
+def try_start_batch(total: int) -> bool:
+    with _batch_lock:
+        if _batch_state["status"] == "running":
+            return False
+
+        _batch_state.update(
+            status="running",
+            total=total,
+            completed=0,
+            failed=0,
+        )
+
+        return True
+
+
+def update_batch_progress(
+    completed: int,
+    failed: int,
+) -> None:
+    with _batch_lock:
+        _batch_state.update(
+            completed=completed,
+            failed=failed,
+        )
 
 
 def process_article(
@@ -40,6 +82,8 @@ def process_batch(
     urls: list[str],
     classifier: SentimentClassifier,
     max_workers: int = MAX_WORKERS,
+    # TODO: this might not be clear enough
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> int:
     total = len(urls)
     failed = 0
@@ -68,6 +112,9 @@ def process_batch(
                 )
                 failed += 1
 
+            if on_progress is not None:
+                on_progress(completed, failed)
+
             logger.info(
                 f"Completed {completed}/{total} articles "
                 f"({completed / total:.1%}); "
@@ -83,6 +130,26 @@ def process_batch(
     )
 
     return failed
+
+
+def run_batch(
+    urls: list[str],
+    classifier: SentimentClassifier,
+) -> None:
+    try:
+        process_batch(
+            urls,
+            classifier,
+            on_progress=update_batch_progress,
+        )
+    except Exception:
+        logger.exception("Batch processing terminated unexpectedly")
+
+        with _batch_lock:
+            _batch_state["status"] = "failed"
+    else:
+        with _batch_lock:
+            _batch_state["status"] = "completed"
 
 
 def get_articles() -> list[dict]:
