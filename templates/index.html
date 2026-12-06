@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Natural Gas Sentiment</title>
+</head>
+<body>
+    <h1>Natural Gas Sentiment Analysis</h1>
+
+    <form action="/articles" method="post">
+        <label for="urls">
+            Article URLs (one per line):
+        </label>
+        <br>
+        <textarea id="urls" name="urls"
+                  rows="6" cols="80" required></textarea>
+        <br>
+        <button type="submit">Process articles</button>
+    </form>
+
+    {% for error in errors %}
+        <p style="color: red;">{{ error }}</p>
+    {% endfor %}
+
+    <h2>Results</h2>
+
+    <table border="1" cellpadding="8">
+        <thead>
+            <tr>
+                <th>URL</th>
+                <th>Source</th>
+                <th>Title</th>
+                <th>Publication date</th>
+                <th>Sentiment</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for article in articles %}
+            <tr>
+                <td>
+                    <a href="{{ article.url }}">
+                        {{ article.url }}
+                    </a>
+                </td>
+                <td>{{ article.source }}</td>
+                <td>{{ article.title or "Unknown" }}</td>
+                <td>{{ article.publication_date or "Unknown" }}</td>
+                <td>{{ article.sentiment }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>
