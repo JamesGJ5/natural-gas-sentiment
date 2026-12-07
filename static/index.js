@@ -1,4 +1,5 @@
 const POLL_INTERVAL_MS = 3000;
+const PAGE_SIZE = 50;
 
 const initialBatch = JSON.parse(
     document.getElementById("initial-batch").textContent
@@ -15,6 +16,13 @@ const urlsInput = document.getElementById("urls");
 const validationError = document.getElementById("validation-error");
 
 const MAX_BATCH_SIZE = Number(articleForm.dataset.maxBatchSize);
+
+const previousPageButton = document.getElementById("previous-page");
+const nextPageButton = document.getElementById("next-page");
+const pageInfo = document.getElementById("page-info");
+
+let currentPage = 1;
+let articleRows = Array.from(articlesBody.rows);
 
 
 articleForm.addEventListener("submit", (event) => {
@@ -86,9 +94,7 @@ function renderBatch(batch) {
 
 
 function renderArticles(articles) {
-    const fragment = document.createDocumentFragment();
-
-    for (const article of articles) {
+    articleRows = articles.map(article => {
         const row = document.createElement("tr");
 
         const urlCell = row.insertCell();
@@ -105,10 +111,10 @@ function renderArticles(articles) {
             article.publication_date || "Unknown";
         row.insertCell().textContent = article.sentiment;
 
-        fragment.appendChild(row);
-    }
+        return row;
+    });
 
-    articlesBody.replaceChildren(fragment);
+    renderPage();
 }
 
 
@@ -142,6 +148,41 @@ async function pollBatch() {
     }
 }
 
+function renderPage() {
+    const totalArticles = articleRows.length;
+    const totalPages = Math.max(
+        1, Math.ceil(totalArticles / PAGE_SIZE)
+    );
+
+    currentPage = Math.min(currentPage, totalPages);
+
+    const start = (currentPage - 1) * PAGE_SIZE;
+    const end = start + PAGE_SIZE;
+
+    articlesBody.replaceChildren(
+        ...articleRows.slice(start, end)
+    );
+
+    pageInfo.textContent =
+        `Page ${currentPage} of ${totalPages} ` +
+        `(${totalArticles.toLocaleString()} articles)`;
+
+    previousPageButton.disabled = currentPage === 1;
+    nextPageButton.disabled = currentPage === totalPages;
+}
+
+previousPageButton.addEventListener("click", () => {
+    currentPage--;
+    renderPage();
+});
+
+
+nextPageButton.addEventListener("click", () => {
+    currentPage++;
+    renderPage();
+});
+
+renderPage();
 
 renderBatch(initialBatch);
 
