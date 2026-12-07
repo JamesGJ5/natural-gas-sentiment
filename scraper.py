@@ -7,16 +7,18 @@ import logging
 
 from constants import MAX_URL_LENGTH
 
+from dataclasses import dataclass
+
 logger = logging.getLogger(__name__)
 
 
 ALLOWED_HOSTS = {"www.eia.gov", "eia.gov"}
 
-
 def validate_url(url: str) -> httpx.URL:
     if len(url) > MAX_URL_LENGTH:
         raise ValueError("URL exceeds maximum permitted length")
 
+    # Ord < 32 => ASCII control characters 0-31 (e.g. ESC), 127 => DEL
     if any(char.isspace() or ord(char) < 32 or ord(char) == 127
            for char in url):
         raise ValueError("URL contains invalid characters")
@@ -24,7 +26,7 @@ def validate_url(url: str) -> httpx.URL:
     try:
         parsed_url = httpx.URL(url)
     except httpx.InvalidURL as exc:
-        raise ValueError("Invalid URL") from exc
+        raise ValueError("URL could not be parsed by HTTPX") from exc
 
     if parsed_url.scheme != "https":
         raise ValueError("URL must use HTTPS")
@@ -40,8 +42,15 @@ def validate_url(url: str) -> httpx.URL:
 
     return parsed_url
 
+@dataclass(frozen=True)
+class ExtractedArticle:
+    url: str
+    source: str
+    title: str | None
+    publication_date: date | None
+    main_text: str
 
-def extract_article(url: str) -> dict:
+def extract_article(url: str) -> ExtractedArticle:
     parsed_url = validate_url(url)
 
     response = httpx.get(
@@ -52,14 +61,6 @@ def extract_article(url: str) -> dict:
             "User-Agent": os.environ["SCRAPER_USER_AGENT"],
         },
     )
-
-    # TODO: temporary
-    if response.status_code == 403:
-        logger.warning(
-            f"Access forbidden for {url!r}\n"
-            f"Response headers: {response.headers}\n"
-            f"Response body: {response.text[:2000]}"
-        )
 
     response.raise_for_status()
 
@@ -90,10 +91,10 @@ def extract_article(url: str) -> dict:
         else None
     )
 
-    return {
-        "url": url,
-        "source": parsed_url.host.removeprefix("www."),
-        "title": article.title,
-        "publication_date": publication_date,
-        "main_text": article.text,
-    }
+    return ExtractedArticle(
+        url=url,
+        source=parsed_url.host.removeprefix("www."),    # For standardisation with other input URLs which may not include this
+        title=article.title,
+        publication_date=publication_date,
+        main_text=article.text,
+    )

@@ -11,43 +11,48 @@ from database import SessionLocal
 from models import Article
 from scraper import extract_article
 
+from dataclasses import dataclass, replace
+from datetime import date
+
+from typing import Literal
+
 
 logger = logging.getLogger(__name__)
 
 MAX_WORKERS = 10
 
+@dataclass
+class BatchStatus:
+    status: Literal["idle", "running", "completed", "failed"] = "idle"
+    total: int = 0
+    completed: int = 0
+    failed: int = 0
+    skipped: int = 0
+
+
 _batch_lock = Lock()
+_batch_state = BatchStatus()
 
-_batch_state = {
-    "status": "idle",
-    "total": 0,
-    "completed": 0,
-    "failed": 0,
-    "skipped": 0,
-}
-
-# TODO: dataclass over dict
-def get_batch_status() -> dict:
+def get_batch_status() -> BatchStatus:
     with _batch_lock:
-        return _batch_state.copy()
+        return replace(_batch_state)
 
 
-def try_start_batch(total: int) -> bool:
+def try_start_batch(batch_size: int) -> bool:
     with _batch_lock:
-        if _batch_state["status"] == "running":
+        if _batch_state.status == "running":
             return False
 
-        _batch_state.update(
-            status="running",
-            total=total,
-            completed=0,
-            failed=0,
-            skipped=0,
-        )
+        _batch_state.status = "running"
+        _batch_state.total = batch_size
+        _batch_state.completed = 0
+        _batch_state.failed = 0
+        _batch_state.skipped = 0
 
         return True
 
 def get_unprocessed_urls(urls: list[str]) -> list[str]:
+    """Return URLs not already stored in the database, preserving submission order."""
     with SessionLocal() as session:
         statement = select(Article.url).where(
             Article.url.in_(urls)
@@ -65,10 +70,8 @@ def update_batch_progress(
     failed: int,
 ) -> None:
     with _batch_lock:
-        _batch_state.update(
-            completed=completed,
-            failed=failed,
-        )
+        _batch_state.completed = completed
+        _batch_state.failed = failed
 
 
 def process_article(
@@ -77,10 +80,14 @@ def process_article(
 ) -> int:
     extracted = extract_article(url)
 
-    sentiment = classifier.classify(extracted["main_text"])
+    sentiment = classifier.classify(extracted.main_text)
 
     article = Article(
-        **extracted,
+        url=extracted.url,
+        source=extracted.source,
+        title=extracted.title,
+        publication_date=extracted.publication_date,
+        main_text=extracted.main_text,
         sentiment=sentiment,
     )
 
@@ -96,7 +103,7 @@ def process_batch(
     urls: list[str],
     classifier: SentimentClassifier,
     max_workers: int = MAX_WORKERS,
-    # TODO: this might not be clear enough
+    # Optional callback: on_progress(handled, failed)
     on_progress: Callable[[int, int], None] | None = None,
 ) -> int:
     total = len(urls)
@@ -145,7 +152,6 @@ def process_batch(
 
     return failed
 
-
 def run_batch(
     urls: list[str],
     classifier: SentimentClassifier,
@@ -156,10 +162,8 @@ def run_batch(
         skipped = len(urls) - len(unprocessed_urls)
 
         with _batch_lock:
-            _batch_state.update(
-                skipped=skipped,
-                completed=skipped,
-            )
+            _batch_state.skipped = skipped
+            _batch_state.completed = skipped
 
         logger.info(
             f"Skipping {skipped} previously processed articles; "
@@ -186,14 +190,22 @@ def run_batch(
         logger.exception("Batch processing terminated unexpectedly")
 
         with _batch_lock:
-            _batch_state["status"] = "failed"
+            _batch_state.status = "failed"
 
     else:
         with _batch_lock:
-            _batch_state["status"] = "completed"
+            _batch_state.status = "completed"
 
+@dataclass(frozen=True)
+class ArticleSummary:
+    id: int
+    url: str
+    source: str
+    title: str | None
+    publication_date: date | None
+    sentiment: str
 
-def get_articles() -> list[dict]:
+def get_articles() -> list[ArticleSummary]:
     with SessionLocal() as session:
         statement = select(
             Article.id,
@@ -208,6 +220,6 @@ def get_articles() -> list[dict]:
         )
 
         return [
-            dict(row)
+            ArticleSummary(**row)
             for row in session.execute(statement).mappings()
         ]

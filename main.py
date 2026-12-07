@@ -19,6 +19,8 @@ from fastapi.responses import (
     RedirectResponse,
 )
 
+from dataclasses import asdict, dataclass
+
 from constants import (
     MAX_BATCH_SIZE,
     RATE_LIMIT_WINDOW_SECONDS,
@@ -31,7 +33,7 @@ from rate_limiter import SlidingWindowRateLimiter
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI()
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory="static"))
 templates = Jinja2Templates(directory="templates")
 
 global_limiter = SlidingWindowRateLimiter(
@@ -56,11 +58,15 @@ async def rate_limit_requests(request: Request, call_next):
 
     return await call_next(request)
 
+@dataclass(frozen=True)
+class URLValidationError:
+    url: str
+    reason: str
 
 def render_index(
     request: Request,
     errors: list[str] | None = None,
-    url_errors: list[dict] | None = None,
+    url_errors: list[URLValidationError] | None = None,
     urls: str = "",
     status_code: int = 200,
 ):
@@ -69,7 +75,7 @@ def render_index(
         name="index.html",
         context={
             "articles": get_articles(),
-            "batch": get_batch_status(),
+            "batch": asdict(get_batch_status()),
             "errors": errors or [],
             "url_errors": url_errors or [],
             "urls": urls,
@@ -108,22 +114,25 @@ def submit_articles(
         return render_index(
             request,
             errors=[
+                # :, leads to commas as thousand separators
                 f"A maximum of {MAX_BATCH_SIZE:,} URLs may be submitted."
             ],
             urls=urls,
             status_code=422,
         )
 
-    url_errors = []
+    url_errors: list[URLValidationError] = []
 
     for url in url_list:
         try:
             validate_url(url)
         except ValueError as exc:
-            url_errors.append({
-                "url": url,
-                "reason": str(exc),
-            })
+            url_errors.append(
+                URLValidationError(
+                    url=url,
+                    reason=str(exc),
+                )
+            )
 
     if url_errors:
         return render_index(
@@ -136,7 +145,7 @@ def submit_articles(
             status_code=422,
         )
 
-    # Remove duplicate URLs while preserving submission order.
+    # Remove duplicate URLs while preserving submission order
     url_list = list(dict.fromkeys(url_list))
 
     classifier = OpenAIClassifier()
