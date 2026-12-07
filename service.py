@@ -161,7 +161,10 @@ def get_articles() -> list[dict]:
             Article.title,
             Article.publication_date,
             Article.sentiment,
-        ).order_by(Article.id.desc())
+        ).order_by(
+            Article.publication_date.desc().nulls_last(),
+            Article.id.desc(),
+        )
 
         return [
             dict(row)
