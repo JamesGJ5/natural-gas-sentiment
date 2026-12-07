@@ -10,6 +10,46 @@ const batchProgress = document.getElementById("batch-progress");
 const articlesBody = document.getElementById("articles-body");
 const pollError = document.getElementById("poll-error");
 
+const articleForm = document.getElementById("article-form");
+const urlsInput = document.getElementById("urls");
+const validationError = document.getElementById("validation-error");
+
+const MAX_BATCH_SIZE = Number(articleForm.dataset.maxBatchSize);
+
+
+articleForm.addEventListener("submit", (event) => {
+    const urlCount = urlsInput.value
+        .split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)
+        .map(url => url.trim())
+        .filter(Boolean)
+        .length;
+
+    validationError.hidden = true;
+
+    if (urlCount === 0) {
+        event.preventDefault();
+
+        validationError.textContent =
+            "Please submit at least one URL.";
+
+        validationError.hidden = false;
+
+    } else if (urlCount > MAX_BATCH_SIZE) {
+        event.preventDefault();
+
+        validationError.textContent =
+            `You submitted ${urlCount.toLocaleString()} URLs. ` +
+            `The maximum is ${MAX_BATCH_SIZE.toLocaleString()}.`;
+
+        validationError.hidden = false;
+    }
+});
+
+
+urlsInput.addEventListener("input", () => {
+    validationError.hidden = true;
+});
+
 
 function renderBatch(batch) {
     submitButton.disabled = batch.status === "running";

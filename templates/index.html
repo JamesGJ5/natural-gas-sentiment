@@ -8,30 +8,64 @@
 <body>
     <h1>Natural Gas Sentiment Analysis</h1>
 
-    <form action="/articles" method="post">
+    <form id="article-form"
+          action="/articles"
+          method="post"
+          data-max-batch-size="{{ max_batch_size }}">
         <label for="urls">
-            Article URLs (one per line):
+            Article URLs (one per line, maximum {{ max_batch_size }}):
         </label>
         <br>
         <textarea id="urls" name="urls"
-                  rows="6" cols="80" required></textarea>
+                  rows="6" cols="80" required>{{ urls }}</textarea>
         <br>
         <button id="submit-button" type="submit"
                 {% if batch.status == "running" %}disabled{% endif %}>
             Process articles
         </button>
+
+        <p id="validation-error"
+           style="color: red;"
+           role="alert"
+           hidden></p>
     </form>
 
     {% for error in errors %}
         <p style="color: red;">{{ error }}</p>
     {% endfor %}
 
+    {% if url_errors %}
+        <h3>URL validation errors</h3>
+
+        <div style="max-height: 300px; overflow: auto;">
+            <table border="1" cellpadding="8"
+                style="width: 100%; table-layout: fixed;
+                        overflow-wrap: anywhere; color: red;">
+                <thead style="position: sticky; top: 0;
+                            background: white;">
+                    <tr>
+                        <th style="width: 65%;">URL</th>
+                        <th>Reason</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for error in url_errors %}
+                    <tr>
+                        <td>{{ error.url }}</td>
+                        <td>{{ error.reason }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
     <h2>Batch progress</h2>
 
     <p id="batch-status"></p>
 
     <progress id="batch-progress"
-        value="0" max="1" hidden></progress>
+              value="0" max="1" hidden></progress>
 
     <p id="poll-error" style="color: red;" hidden>
         Could not retrieve updates. Retrying...

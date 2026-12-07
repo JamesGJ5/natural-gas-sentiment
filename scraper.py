@@ -3,20 +3,42 @@ from datetime import date
 import httpx
 from trafilatura import bare_extraction
 
+from constants import MAX_URL_LENGTH
+
 
 ALLOWED_HOSTS = {"www.eia.gov", "eia.gov"}
 
 
-def extract_article(url: str) -> dict:
-    parsed_url = httpx.URL(url)
+def validate_url(url: str) -> httpx.URL:
+    if len(url) > MAX_URL_LENGTH:
+        raise ValueError("URL exceeds maximum permitted length")
 
-    if (
-        parsed_url.scheme != "https"
-        or parsed_url.host not in ALLOWED_HOSTS
-        or parsed_url.port not in (None, 443)
-        or parsed_url.userinfo
-    ):
-        raise ValueError("URL is not permitted")
+    if any(char.isspace() or ord(char) < 32 or ord(char) == 127
+           for char in url):
+        raise ValueError("URL contains invalid characters")
+
+    try:
+        parsed_url = httpx.URL(url)
+    except httpx.InvalidURL as exc:
+        raise ValueError("Invalid URL") from exc
+
+    if parsed_url.scheme != "https":
+        raise ValueError("URL must use HTTPS")
+
+    if parsed_url.host not in ALLOWED_HOSTS:
+        raise ValueError("Hostname is not permitted")
+
+    if parsed_url.port not in (None, 443):
+        raise ValueError("Port is not permitted")
+
+    if parsed_url.userinfo:
+        raise ValueError("URL must not contain credentials")
+
+    return parsed_url
+
+
+def extract_article(url: str) -> dict:
+    parsed_url = validate_url(url)
 
     response = httpx.get(
         parsed_url,
@@ -24,6 +46,16 @@ def extract_article(url: str) -> dict:
         follow_redirects=False,
     )
     response.raise_for_status()
+
+    content_type = (
+        response.headers.get("content-type", "")
+        .split(";", 1)[0]
+        .strip()
+        .lower()
+    )
+
+    if content_type not in {"text/html", "application/xhtml+xml"}:
+        raise ValueError("Response is not HTML")
 
     article = bare_extraction(
         response.content,
