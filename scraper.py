@@ -1,5 +1,5 @@
 from datetime import date
-
+import os
 import httpx
 from trafilatura import bare_extraction
 
@@ -44,7 +44,19 @@ def extract_article(url: str) -> dict:
         parsed_url,
         timeout=15.0,
         follow_redirects=False,
+        headers={
+            "User-Agent": os.environ["SCRAPER_USER_AGENT"],
+        },
     )
+
+    # TODO: temporary
+    if response.status_code == 403:
+        logger.warning(
+            f"Access forbidden for {url!r}\n"
+            f"Response headers: {response.headers}\n"
+            f"Response body: {response.text[:2000]}"
+        )
+
     response.raise_for_status()
 
     content_type = (
