@@ -23,6 +23,7 @@ _batch_state = {
     "total": 0,
     "completed": 0,
     "failed": 0,
+    "skipped": 0,
 }
 
 # TODO: dataclass over dict
@@ -41,10 +42,23 @@ def try_start_batch(total: int) -> bool:
             total=total,
             completed=0,
             failed=0,
+            skipped=0,
         )
 
         return True
 
+def get_unprocessed_urls(urls: list[str]) -> list[str]:
+    with SessionLocal() as session:
+        statement = select(Article.url).where(
+            Article.url.in_(urls)
+        )
+
+        existing_urls = set(session.scalars(statement))
+
+    return [
+        url for url in urls
+        if url not in existing_urls
+    ]
 
 def update_batch_progress(
     completed: int,
@@ -137,16 +151,43 @@ def run_batch(
     classifier: SentimentClassifier,
 ) -> None:
     try:
-        process_batch(
-            urls,
-            classifier,
-            on_progress=update_batch_progress,
+        unprocessed_urls = get_unprocessed_urls(urls)
+
+        skipped = len(urls) - len(unprocessed_urls)
+
+        with _batch_lock:
+            _batch_state.update(
+                skipped=skipped,
+                completed=skipped,
+            )
+
+        logger.info(
+            f"Skipping {skipped} previously processed articles; "
+            f"{len(unprocessed_urls)} new articles to process"
         )
+
+        def report_progress(
+            completed: int,
+            failed: int,
+        ) -> None:
+            update_batch_progress(
+                completed=skipped + completed,
+                failed=failed,
+            )
+
+        if unprocessed_urls:
+            process_batch(
+                unprocessed_urls,
+                classifier,
+                on_progress=report_progress,
+            )
+
     except Exception:
         logger.exception("Batch processing terminated unexpectedly")
 
         with _batch_lock:
             _batch_state["status"] = "failed"
+
     else:
         with _batch_lock:
             _batch_state["status"] = "completed"

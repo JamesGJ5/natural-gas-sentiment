@@ -66,11 +66,14 @@ function renderBatch(batch) {
     batchProgress.max = Math.max(batch.total, 1);
     batchProgress.value = batch.completed;
 
-    const successful = batch.completed - batch.failed;
+    const successful =
+        batch.completed - batch.failed - batch.skipped;
 
     const summary =
-        `${batch.completed}/${batch.total} articles processed; ` +
-        `${successful} successful; ${batch.failed} failed.`;
+        `${batch.completed}/${batch.total} articles handled; ` +
+        `${successful} successful; ` +
+        `${batch.failed} failed; ` +
+        `${batch.skipped} previously processed (skipped).`;
 
     switch (batch.status) {
         case "idle":
