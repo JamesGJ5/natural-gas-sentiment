@@ -3,7 +3,11 @@ import os
 import httpx
 from trafilatura import bare_extraction
 
+import logging
+
 from constants import MAX_URL_LENGTH
+
+logger = logging.getLogger(__name__)
 
 
 ALLOWED_HOSTS = {"www.eia.gov", "eia.gov"}
